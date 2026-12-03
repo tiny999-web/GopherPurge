@@ -1,0 +1,199 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>GopherPurge</title>
+  <link rel="stylesheet" href="./styles.css" />
+</head>
+<body>
+  <div class="app-shell">
+    <!-- Custom Frameless Title Bar -->
+    <header class="titlebar">
+      <div class="brand">
+        <div class="brand-icon" aria-hidden="true">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none">
+            <circle cx="12" cy="12" r="9" stroke="url(#brandGrad)" stroke-width="2.2" stroke-dasharray="42 14" stroke-linecap="round"/>
+            <path d="M12 7.5V12.5L15.2 14.4" stroke="#67E8F9" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>
+            <defs>
+              <linearGradient id="brandGrad" x1="3" y1="3" x2="21" y2="21" gradientUnits="userSpaceOnUse">
+                <stop stop-color="#38BDF8"/>
+                <stop offset="1" stop-color="#34D399"/>
+              </linearGradient>
+            </defs>
+          </svg>
+        </div>
+        <span class="brand-name">GopherPurge</span>
+        <span id="adminBadge" class="admin-badge" title="检测权限状态">
+          <span class="status-dot"></span>
+          <span id="adminText">检测中</span>
+        </span>
+      </div>
+
+      <div class="window-controls">
+        <button id="pinBtn" class="win-btn" type="button" title="窗口置顶" aria-label="窗口置顶">
+          <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M12 17v5"/>
+            <path d="M9 10.76a2 2 0 0 1-1.11 1.79l-1.78.9A2 2 0 0 0 5 15.24V16h14v-.76a2 2 0 0 0-1.11-1.79l-1.78-.9A2 2 0 0 1 15 10.76V7a1 1 0 0 1 1-1 2 2 0 0 0 0-4H8a2 2 0 0 0 0 4 1 1 0 0 1 1 1z"/>
+          </svg>
+        </button>
+        <button id="minBtn" class="win-btn" type="button" title="最小化" aria-label="最小化">
+          <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round">
+            <line x1="5" y1="12" x2="19" y2="12"/>
+          </svg>
+        </button>
+        <button id="closeBtn" class="win-btn win-btn-close" type="button" title="关闭" aria-label="关闭">
+          <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round">
+            <line x1="6" y1="6" x2="18" y2="18"/>
+            <line x1="18" y1="6" x2="6" y2="18"/>
+          </svg>
+        </button>
+      </div>
+    </header>
+
+    <main class="content">
+      <!-- Top 2x2 Memory Metrics -->
+      <section class="stats-grid" aria-label="内存状态概览">
+        <div class="stat-card">
+          <span class="stat-label">物理已用</span>
+          <span id="usedValue" class="stat-value">--</span>
+        </div>
+        <div class="stat-card">
+          <span class="stat-label">物理可用</span>
+          <span id="availValue" class="stat-value accent-emerald">--</span>
+        </div>
+        <div class="stat-card" id="cacheCard" title="Windows 备用列表与系统文件缓存">
+          <span class="stat-label">
+            系统缓存
+            <span id="cacheTag" class="micro-tag">Standby</span>
+          </span>
+          <span id="cachedValue" class="stat-value accent-cyan">--</span>
+        </div>
+        <div class="stat-card">
+          <span class="stat-label">物理总计</span>
+          <span id="totalValue" class="stat-value accent-muted">--</span>
+        </div>
+      </section>
+
+      <!-- Center Animated Ring -->
+      <section class="gauge-section" aria-label="内存占用率">
+        <div id="gaugeWrap" class="gauge-wrap level-normal">
+          <div class="gauge-glow"></div>
+          <svg class="gauge-svg" viewBox="0 0 200 200">
+            <defs>
+              <linearGradient id="ringGradNormal" x1="0%" y1="0%" x2="100%" y2="100%">
+                <stop offset="0%" stop-color="#38BDF8"/>
+                <stop offset="100%" stop-color="#34D399"/>
+              </linearGradient>
+              <linearGradient id="ringGradWarn" x1="0%" y1="0%" x2="100%" y2="100%">
+                <stop offset="0%" stop-color="#FBBF24"/>
+                <stop offset="100%" stop-color="#F97316"/>
+              </linearGradient>
+              <linearGradient id="ringGradHigh" x1="0%" y1="0%" x2="100%" y2="100%">
+                <stop offset="0%" stop-color="#FB7185"/>
+                <stop offset="100%" stop-color="#EF4444"/>
+              </linearGradient>
+            </defs>
+            <circle class="gauge-track" cx="100" cy="100" r="78"/>
+            <circle id="gaugeProgress" class="gauge-progress" cx="100" cy="100" r="78"/>
+          </svg>
+          <div class="gauge-center">
+            <div class="gauge-percent-row">
+              <span id="percentValue" class="gauge-percent">0.0</span>
+              <span class="gauge-unit">%</span>
+            </div>
+            <span class="gauge-subtitle">物理内存占用</span>
+            <span id="gaugeRatio" class="gauge-ratio">-- / --</span>
+          </div>
+        </div>
+      </section>
+
+      <!-- Dual-Mode Switcher -->
+      <section class="mode-section" aria-label="清理模式">
+        <div class="segmented" role="tablist">
+          <div id="modeThumb" class="segmented-thumb"></div>
+          <button
+            id="modeDeepBtn"
+            class="segmented-btn active"
+            type="button"
+            role="tab"
+            aria-selected="true"
+            data-mode="deep"
+          >深度净化</button>
+          <button
+            id="modeLightBtn"
+            class="segmented-btn"
+            type="button"
+            role="tab"
+            aria-selected="false"
+            data-mode="light"
+          >轻度修剪</button>
+        </div>
+        <p id="modeDesc" class="mode-desc">修剪进程工作集 + 清空 Standby 与系统文件缓存</p>
+      </section>
+
+      <!-- Action Button -->
+      <section class="action-section">
+        <button id="purgeBtn" class="purge-btn" type="button">
+          <span class="purge-btn-inner">
+            <svg id="purgeIcon" class="purge-icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M13 2L3 14h9l-1 8 10-12h-9l1-8z"/>
+            </svg>
+            <svg id="spinIcon" class="spin-icon hidden" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round">
+              <path d="M21 12a9 9 0 1 1-6.219-8.56"/>
+            </svg>
+            <span id="purgeBtnText">一键释放内存</span>
+          </span>
+          <span id="cooldownBar" class="cooldown-bar"></span>
+        </button>
+      </section>
+
+      <!-- Last Release Result Card -->
+      <section id="resultCard" class="result-card empty" aria-live="polite">
+        <div id="resultEmpty" class="result-empty">
+          <div class="result-empty-title">就绪 · 手动触发内存净化</div>
+          <div class="result-empty-sub">绿色单文件运行 · 不写入磁盘配置 · 自动跳过本程序</div>
+        </div>
+
+        <div id="resultBody" class="result-body hidden">
+          <div class="result-header">
+            <div class="result-hero">
+              <span id="resultModeTag" class="result-mode-tag">深度净化</span>
+              <span id="resultHeroText" class="result-hero-text">物理释放 +0 MB</span>
+            </div>
+            <span id="resultMeta" class="result-meta">0 ms</span>
+          </div>
+
+          <div class="result-metrics">
+            <div class="result-metric">
+              <span class="rm-label">工作集修剪</span>
+              <span id="resTrimmed" class="rm-value">--</span>
+            </div>
+            <div class="result-metric">
+              <span class="rm-label">缓存释放</span>
+              <span id="resCacheFreed" class="rm-value">--</span>
+            </div>
+            <div class="result-metric">
+              <span class="rm-label">进程处理</span>
+              <span id="resProcs" class="rm-value">--</span>
+            </div>
+          </div>
+          <div id="resultNote" class="result-note hidden"></div>
+        </div>
+      </section>
+    </main>
+
+    <!-- Risk Notice Footer -->
+    <footer class="footer-warning">
+      <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <circle cx="12" cy="12" r="10"/>
+        <line x1="12" y1="8" x2="12" y2="12"/>
+        <line x1="12" y1="16" x2="12.01" y2="16"/>
+      </svg>
+      <span>清理可能会短暂冻结部分后台程序，请勿在大型游戏/渲染时使用</span>
+    </footer>
+  </div>
+
+  <script src="./app.js"></script>
+</body>
+</html>

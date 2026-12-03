@@ -1,0 +1,15 @@
+{
+  "fixed": {
+    "file_version": "1.0.0.0"
+  },
+  "info": {
+    "0000": {
+      "ProductVersion": "1.0.0",
+      "CompanyName": "GopherPurge",
+      "FileDescription": "GopherPurge - Windows 内存净化工具",
+      "LegalCopyright": "Copyright © 2026 GopherPurge",
+      "ProductName": "GopherPurge",
+      "Comments": "Minimalist Windows RAM & Standby Cache Purifier"
+    }
+  }
+}

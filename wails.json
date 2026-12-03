@@ -1,0 +1,21 @@
+{
+  "$schema": "https://wails.io/schemas/config.v2.json",
+  "name": "GopherPurge",
+  "outputfilename": "GopherPurge",
+  "frontend:install": "",
+  "frontend:build": "",
+  "frontend:dev:watcher": "",
+  "frontend:dev:serverUrl": "",
+  "wailsjsdir": "./frontend",
+  "version": "2",
+  "author": {
+    "name": "GopherPurge"
+  },
+  "info": {
+    "companyName": "GopherPurge",
+    "productName": "GopherPurge",
+    "productVersion": "1.0.0",
+    "copyright": "Copyright © 2026 GopherPurge",
+    "comments": "Minimalist Windows RAM & Standby Cache Purifier"
+  }
+}
