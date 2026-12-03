@@ -401,3 +401,111 @@ v1.0.0 已发布的 Windows 构建可从 GitHub Release 下载：
 | 权限模型 | `memory_windows.go` → `InitPrivileges`、`IsAdmin` |
 | UAC / DPI | `build/windows/wails.exe.manifest` |
 | 版本元数据 | `build/windows/info.json` |
+
+---
+
+## 附录 A · 术语表
+
+| 术语 | 全称 / 含义 | 在本项目中的角色 |
+|---|---|---|
+| 工作集（Working Set） | 进程当前驻留在物理内存中的页集合 | `K32EmptyWorkingSet` 修剪的目标，修剪后页面转入备用列表 |
+| Standby（备用）列表 | 已被换出但内容仍有效、可快速复用的物理页 | 深度净化通过 `MemoryPurgeStandbyList` 回收的核心对象 |
+| 系统文件缓存（System File Cache） | 操作系统为文件 I/O 缓存的物理页 | `SetSystemFileCacheSize` 修剪的对象 |
+| Modified List（已修改列表） | 内容已修改、尚未写回磁盘的页 | 刻意**不**触碰，避免强制刷盘 |
+| NTSTATUS | Windows 内核调用的 32 位返回状态码 | `NtQuerySystemInformation` / `NtSetSystemInformation` 的返回值，`>= 0` 视为成功 |
+| UAC | 用户账户控制 | 通过清单 `requireAdministrator` 在启动时提权 |
+| WebView2 | Microsoft Edge WebView2 运行时 | Wails 前端渲染宿主，其子进程被加入排除集 |
+
+---
+
+## 附录 B · 核心 Windows API 速查
+
+| API | 所属模块 | 用途 | 调用位置 |
+|---|---|---|---|
+| `GlobalMemoryStatusEx` | kernel32 | 读取物理内存总量 / 可用量 | `GetMemoryInfo` |
+| `K32GetPerformanceInfo` | kernel32 | 读取页大小与 `SystemCache`，作为缓存回退口径 | `queryCachedBytes` |
+| `NtQuerySystemInformation(SystemMemoryListInformation)` | ntdll | 读取按优先级分桶的 Standby 页数 | `queryCachedBytes` |
+| `NtSetSystemInformation(SystemMemoryListInformation, MemoryPurgeStandbyList)` | ntdll | 触发 Standby 列表回收 | `purgeStandbyList` |
+| `K32EmptyWorkingSet` | kernel32 | 修剪单个进程工作集 | `trimAllProcessWorkingSets` |
+| `K32GetProcessMemoryInfo` | kernel32 | 读取进程 `WorkingSetSize`，用于差值统计 | `readWorkingSet` |
+| `SetSystemFileCacheSize` | kernel32 | 修剪系统文件缓存 | `flushSystemFileCache` |
+| `CreateToolhelp32Snapshot` / `Process32First` / `Process32Next` | kernel32 | 枚举进程表，构建父子关系 | `trimAllProcessWorkingSets` |
+| `OpenProcess` / `CloseHandle` | kernel32 | 打开 / 关闭进程句柄 | `trimAllProcessWorkingSets` |
+| `GetCurrentProcessToken().IsElevated()` | x/sys/windows | 判断当前进程是否已提权 | `IsAdmin` |
+
+> 说明：`SystemMemoryListInformation`（信息类 `80`）在查询与设置两侧复用同一常量，区别仅在调用的是 `NtQuerySystemInformation` 还是 `NtSetSystemInformation`，以及设置侧传入的命令字 `memoryPurgeStandbyList = 4`。
+
+---
+
+## 附录 C · 数据结构字段参考
+
+### `Info`（每秒推送到前端）
+
+| 字段 | 类型 | 含义 |
+|---|---|---|
+| `TotalBytes` | `uint64` | 物理内存总量 |
+| `UsedBytes` | `uint64` | 已用物理内存（`TotalPhys - AvailPhys`） |
+| `AvailableBytes` | `uint64` | 可用物理内存 |
+| `CachedBytes` | `uint64` | 缓存字节数（口径见 `CacheSource`） |
+| `CacheSource` | `string` | `"standby"` 或 `"system_cache"` |
+| `UsedPercent` | `float64` | 占用率，保留 1 位小数 |
+| `IsAdmin` | `bool` | 当前是否已提权 |
+| `Timestamp` | `time.Time` | 采样时间 |
+
+### `ReleaseResult`（释放操作返回值）
+
+| 字段 | 含义 |
+|---|---|
+| `Mode` | 本次执行的模式（`light` / `deep`） |
+| `PhysicalFreedBytes` | 可用内存增量 |
+| `CacheFreedBytes` | 缓存减量 |
+| `WorkingSetTrimmedBytes` | 各进程工作集修剪量之和 |
+| `ProcessedCount` / `SkippedCount` | 成功处理 / 跳过的进程数 |
+| `StandbyPurged` | Standby 列表是否成功回收 |
+| `FileCacheFlushed` | 系统文件缓存是否成功修剪 |
+| `DurationMs` | 整段耗时（毫秒） |
+| `Before` / `After` | 释放前后的 `Info` 快照 |
+| `CompletedAt` | 完成时间 |
+| `Warnings` | 降级 / 失败说明（`omitempty`） |
+
+---
+
+## 附录 D · 错误与告警文案对照
+
+| 场景 | 用户可见文案 | 内部处理 |
+|---|---|---|
+| 重复点击释放 | “正在清理中，请稍候” | 后端 `releaseMu.TryLock()` 失败直接返回 |
+| Standby 回收失败 | “清理 Standby 缓存需要管理员权限” | 写入 `Warnings`，`StandbyPurged` 保持 `false` |
+| 进程枚举部分异常 | “进程枚举部分异常: %v” | 写入 `Warnings`，整体流程不中断 |
+| 进程句柄打不开 | 无文案 | 该进程 `skipped++` |
+| 内存状态查询失败 | “GlobalMemoryStatusEx failed: %w” | `GetMemoryInfo` 返回错误，ticker 协程 `continue` |
+
+---
+
+## 附录 E · 单元测试覆盖点
+
+`internal/memory/memory_test.go` 重点覆盖以下纯逻辑，便于在无 Windows 环境下回归：
+
+- **模式归一化 `NormalizeMode`**：空串、大小写混写、非法值均回退到 `deep`；`"light"` 正确保留。
+- **进程排除 `collectExcludedPIDs`**：
+  - 内核伪进程 `0`、`4` 必须被排除；
+  - 自身 PID 及其全部后代必须被排除；
+  - 无关进程（如 `400`）不得被排除；
+  - 自指边（`500: 500`）不得引发死循环。
+- **安全减法 `safeSub`**：`a > b` 才相减，否则返回 `0`，杜绝 `uint64` 下溢。
+
+运行方式：
+
+```bash
+go test -v ./...
+```
+
+---
+
+## 附录 F · 版本历史
+
+| 版本 | 日期 | 主要内容 |
+|---|---|---|
+| v1.0.0 | 2026-12-03 | 首个发布版本：实时监控、双模式释放、暗黑 UI、UAC 一键提权、单文件绿色构建 |
+
+后续版本规划见 [10.2 v1.0.1 计划](#102-v101-计划)。本文档随代码演进同步更新，所有描述均以仓库源码为准。
